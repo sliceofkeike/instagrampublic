@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Left Menu IG Feed</title>
+    <style>
+        :root { --heart-pink: #F2B8D8; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            min-height: 100vh; margin: 0; background: transparent; user-select: none;
+        }
+
+        .feed-frame {
+            position: relative; width: 90vw; max-width: 400px;
+            background: #000; border-radius: 12px; overflow: hidden; touch-action: none;
+            z-index: 1;
+        }
+
+        /* Ratios */
+        .ratio-square { aspect-ratio: 1 / 1; }
+        .ratio-landscape { aspect-ratio: 16 / 9; }
+        .ratio-portrait { aspect-ratio: 4 / 5; }
+
+        #slides-wrapper {
+            display: flex;
+            width: 100%; height: 100%;
+            transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+
+        .slide-container { min-width: 100%; height: 100%; overflow: hidden; position: relative; }
+        .slide { width: 100%; height: 100%; object-fit: cover; transform-origin: center; display: block; transition: transform 0.2s ease-out; }
+        .draggable { cursor: move !important; }
+
+        /* Heart Icon */
+        .heart-container {
+            position: absolute; bottom: 15px; left: 15px;
+            z-index: 10; opacity: 0; transition: opacity 0.3s;
+        }
+        .feed-frame:hover .heart-container { opacity: 1; }
+        .heart-icon { font-size: 24px; color: var(--heart-pink); cursor: pointer; filter: drop-shadow(0 0 5px rgba(0,0,0,0.5)); }
+
+        /* LEFT SIDE MENU OVERLAY */
+        .menu-overlay {
+            position: fixed; /* Changed to fixed so it stays relative to screen, not frame */
+            top: 50%; 
+            left: 20px; /* Positioned on the left side of the screen */
+            transform: translateY(-50%) translateX(-150%); /* Start hidden off-screen */
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            width: 180px;
+            gap: 8px;
+            z-index: 9999;
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        /* Show menu when active */
+        .menu-active .menu-overlay { transform: translateY(-50%) translateX(0); }
+
+        .menu-overlay button { 
+            background: none; border: none; padding: 10px; 
+            text-align: left; cursor: pointer; font-size: 13px; 
+            color: #444; border-radius: 8px; transition: 0.2s;
+        }
+        .menu-overlay button:hover { background: #fdf0f6; color: var(--heart-pink); }
+        
+        .reset-btn { color: #999 !important; font-size: 11px !important; margin-top: 5px; }
+        
+        .done-btn { 
+            margin-top: 10px; text-align: center !important; 
+            font-weight: bold; border-top: 1px solid #eee !important; 
+            padding-top: 15px !important; color: var(--heart-pink) !important;
+        }
+
+        .zoom-label { font-size: 10px; font-weight: bold; color: var(--heart-pink); letter-spacing: 1px; margin-top: 5px; }
+        input[type=range] { width: 100%; accent-color: var(--heart-pink); cursor: pointer; }
+
+        /* Nav Arrows */
+        .nav-arrow {
+            position: absolute; top: 50%; transform: translateY(-50%);
+            background: rgba(255, 255, 255, 0.2); border: none;
+            color: white; width: 32px; height: 32px; border-radius: 50%;
+            cursor: pointer; z-index: 5; opacity: 0; transition: 0.3s;
+        }
+        .feed-frame:hover .nav-arrow { opacity: 1; }
+        .prev { left: 10px; } .next { right: 10px; }
+        
+        .dots { position: absolute; bottom: 10px; width: 100%; display: flex; justify-content: center; gap: 5px; z-index: 5; }
+        .dot { width: 5px; height: 5px; background: rgba(255,255,255,0.4); border-radius: 50%; transition: 0.3s; }
+        .dot.active { background: white; width: 7px; height: 7px; }
+    </style>
+</head>
+<body id="main-body">
+
+    <script>
+        const CONFIG = {
+            defaultStyle: 'portrait', 
+            pages: [
+                "https://i.pinimg.com/736x/e3/84/ae/e384aebef4ad70efb3e9e4c63c237ab5.jpg",
+                "https://i.pinimg.com/736x/82/76/d3/8276d39b73fe505551ddc271e37259a4.jpg",
+                "https://i.pinimg.com/736x/d3/f5/09/d3f5093bf20ca3268f449433f3e8acd5.jpg",
+                "https://i.pinimg.com/736x/e3/6b/e3/e36be3388b6ba233f4473827ef10e731.jpg", "", "", "", "", "", ""
+            ]
+        };
+    </script>
+
+    <div id="feed-container" class="feed-frame">
+        <div id="slides-wrapper"></div>
+
+        <div id="ui-layer">
+            <div class="menu-overlay">
+                <button onclick="setRatio('landscape')">Landscape (16:9)</button>
+                <button onclick="setRatio('square')">4 x 4 Ratio</button>
+                <button onclick="setRatio('portrait')">Original Frame</button>
+                <button onclick="resetImage()" class="reset-btn">↺ Reset Current Photo</button>
+                <hr style="border:0; border-top:1px solid #eee; width:100%">
+                <button onclick="toggleMove()" id="move-btn">Move Mode: OFF</button>
+                <div class="zoom-label">ZOOM LEVEL</div>
+                <input type="range" id="zoom-slider" min="1" max="3" step="0.1" value="1" oninput="updateZoom(this.value)">
+                <button class="done-btn" onclick="toggleMenu()">Done</button>
+            </div>
+
+            <div class="heart-container" id="heart-wrap">
+                <div class="heart-icon" onclick="toggleMenu()">♥</div>
+            </div>
+        </div>
+
+        <button class="nav-arrow prev" onclick="changeSlide(-1)">❮</button>
+        <button class="nav-arrow next" onclick="changeSlide(1)">❯</button>
+        <div id="dots-container" class="dots"></div>
+    </div>
+
+    <script>
+        let currentIndex = 0;
+        let validImages = [];
+        let canDrag = false;
+        let positions = [];
+
+        window.onload = () => {
+            const frame = document.getElementById('feed-container');
+            const wrapper = document.getElementById('slides-wrapper');
+            const dotsContainer = document.getElementById('dots-container');
+
+            frame.classList.add(`ratio-${CONFIG.defaultStyle}`);
+            validImages = CONFIG.pages.filter(url => url.trim() !== "");
+
+            validImages.forEach((url, idx) => {
+                positions.push({ x: 50, y: 50, zoom: 1 });
+
+                const container = document.createElement('div');
+                container.className = 'slide-container';
+
+                const img = document.createElement('img');
+                img.src = url;
+                img.className = 'slide';
+                img.draggable = false;
+                
+                let isMoving = false;
+                let startX, startY;
+
+                const start = (e) => { if(!canDrag) return; isMoving = true; startX = (e.pageX || e.touches[0].pageX); startY = (e.pageY || e.touches[0].pageY); };
+                const move = (e) => {
+                    if(!isMoving || !canDrag) return;
+                    const x = (e.pageX || e.touches[0].pageX);
+                    const y = (e.pageY || e.touches[0].pageY);
+                    positions[idx].x += (startX - x) / 5;
+                    positions[idx].y += (startY - y) / 5;
+                    positions[idx].x = Math.max(0, Math.min(100, positions[idx].x));
+                    positions[idx].y = Math.max(0, Math.min(100, positions[idx].y));
+                    img.style.objectPosition = `${positions[idx].x}% ${positions[idx].y}%`;
+                    startX = x; startY = y;
+                };
+                const end = () => isMoving = false;
+
+                img.onmousedown = start; img.ontouchstart = start;
+                window.addEventListener('mousemove', move); window.addEventListener('touchmove', move);
+                window.addEventListener('mouseup', end); window.addEventListener('touchend', end);
+
+                container.appendChild(img);
+                wrapper.appendChild(container);
+
+                let d = document.createElement('div');
+                d.className = `dot ${idx === 0 ? 'active' : ''}`;
+                dotsContainer.appendChild(d);
+            });
+        };
+
+        function toggleMenu() {
+            document.getElementById('main-body').classList.toggle('menu-active');
+        }
+
+        function setRatio(type) { 
+            document.getElementById('feed-container').className = `feed-frame ratio-${type}`; 
+        }
+
+        function resetImage() {
+            const slides = document.querySelectorAll('.slide');
+            positions[currentIndex] = { x: 50, y: 50, zoom: 1 };
+            slides[currentIndex].style.transform = `scale(1)`;
+            slides[currentIndex].style.objectPosition = `50% 50%`;
+            document.getElementById('zoom-slider').value = 1;
+        }
+
+        function toggleMove() {
+            canDrag = !canDrag;
+            document.getElementById('move-btn').innerText = `Move Mode: ${canDrag ? 'ON' : 'OFF'}`;
+            document.querySelectorAll('.slide').forEach(s => s.classList.toggle('draggable', canDrag));
+        }
+
+        function updateZoom(val) {
+            positions[currentIndex].zoom = val;
+            const slides = document.querySelectorAll('.slide');
+            slides[currentIndex].style.transform = `scale(${val})`;
+        }
+
+        function changeSlide(n) {
+            const wrapper = document.getElementById('slides-wrapper');
+            const dots = document.querySelectorAll('.dot');
+            const slider = document.getElementById('zoom-slider');
+
+            dots[currentIndex].classList.remove('active');
+
+            // NEW NAVIGATION LOGIC
+            let newIndex = currentIndex + n;
+            
+            // If we go past the last photo, jump back to 0
+            if (newIndex >= validImages.length) {
+                newIndex = 0;
+            } 
+            // If we go back past the first photo, jump to the last one
+            else if (newIndex < 0) {
+                newIndex = validImages.length - 1;
+            }
+
+            currentIndex = newIndex;
+            wrapper.style.transform = `translateX(-${currentIndex * 100}%)`;
+            dots[currentIndex].classList.add('active');
+            
+            // Sync zoom slider with current image zoom
+            slider.value = positions[currentIndex].zoom;
+        }
+    </script>
+</body>
+</html>
